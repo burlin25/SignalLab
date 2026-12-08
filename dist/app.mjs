@@ -1,10 +1,6 @@
 import {analyze,valid} from './stats.mjs';
 
-const scenarios=[
-  {name:'Checkout button',title:'Ship the new checkout button?',description:'An online retailer tested a more visible checkout button. The goal is to turn more store visits into completed orders.',counts:[10000,800,10000,960],traffic:240000,value:42,minimum:.005,unit:'Visitors'},
-  {name:'Email subject line',title:'Use the new subject line?',description:'A marketing team tested a shorter subject line for its weekly newsletter. The conversion is a click through to the featured offer.',counts:[1800,119,1800,135],traffic:94000,value:3,minimum:.005,unit:'Recipients'},
-  {name:'Pricing page',title:'Roll out the new pricing page?',description:'A software company simplified its pricing page to encourage trial signups. The team needs enough extra signups to justify maintaining the redesign.',counts:[200000,10000,200000,10400],traffic:600000,value:25,minimum:.005,unit:'Visitors'}
-];
+import {scenarios,validateExperiment,scaleCounts} from './experiment.mjs';
 const decisions=['Launch B','Keep Testing','Stay With A'];
 const $=id=>document.getElementById(id);
 const pct=x=>(x*100).toFixed(2)+'%';
@@ -14,7 +10,7 @@ const money=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maxim
 const form=$('experiment');
 const scale=$('scale');
 let index=0;
-let baseline=[];
+
 let submitted=null;
 
 $('scenarios').innerHTML=scenarios.map((s,i)=>`<button type="button" data-index="${i}"><b>0${i+1}</b> ${s.name}</button>`).join('');
@@ -23,18 +19,20 @@ $('choices').insertAdjacentHTML('beforeend',decisions.map((d,i)=>`<label class="
 function reset(next) {
   index=next;
   const s=scenarios[index];
+  $('custom-fields').hidden=index!==3;
+  for(const id of ['custom-name','custom-minimum','custom-traffic','custom-value'])$(id).disabled=index!==3;
   submitted=null;
   form.reset();
   scale.value=1;
+  $('custom-name').value='Your experiment';$('custom-minimum').value=s.minimum*100;$('custom-traffic').value=s.traffic;$('custom-value').value=s.value;
   $('results').hidden=true;
   $('hint').textContent='The analysis unlocks after you make a decision.';
-  $('scenario-number').textContent=`CASE 0${index+1} / 03`;
+  $('scenario-number').textContent=index===3?'CUSTOM EXPERIMENT':`CASE 0${index+1} / 03`;
   $('scenario-title').textContent=s.title;
   $('description').textContent=s.description;
   $('assumptions').innerHTML=`<div><dt>Value / conversion</dt><dd>${money.format(s.value)}</dd></div><div><dt>Annual traffic</dt><dd>${s.traffic.toLocaleString('en-US')}</dd></div><div><dt>Minimum lift</dt><dd>${points(s.minimum)}</dd></div>`;
-  $('variants').innerHTML=['A','B'].map((letter,i)=>`<section class="variant" aria-label="Version ${letter}"><div class="variant-head"><span class="letter">${letter}</span><div><strong>Version ${letter}</strong><span>${i?'Challenger':'Control'}</span></div><output class="rate" id="rate${i}" aria-label="Version ${letter} conversion rate"></output></div><div class="fields"><label>${s.unit}<input id="n${i}" type="number" min="1" step="1" required value="${s.counts[2*i]}"></label><label>Conversions<input id="k${i}" type="number" min="0" step="1" required value="${s.counts[2*i+1]}"></label></div></section>`).join('');
+  $('variants').innerHTML=['A','B'].map((letter,i)=>`<section class="variant" aria-label="Version ${letter}"><div class="variant-head"><span class="letter">${letter}</span><div><strong>Version ${letter}</strong><span>${i?'Challenger':'Control'}</span></div><output class="rate" id="rate${i}" aria-label="Version ${letter} conversion rate"></output></div><div class="fields"><label>${s.unit}<input id="n${i}" type="number" min="1" step="1" required aria-describedby="n${i}-error" value="${s.counts[2*i]}"><span class="field-error" id="n${i}-error" hidden></span></label><label>Conversions<input id="k${i}" type="number" min="0" step="1" required aria-describedby="k${i}-error" value="${s.counts[2*i+1]}"><span class="field-error" id="k${i}-error" hidden></span></label></div></section>`).join('');
   for (const button of $('scenarios').children) button.setAttribute('aria-pressed',String(Number(button.dataset.index)===index));
-  baseline=[...s.counts];
   update();
 }
 
@@ -59,19 +57,28 @@ function plot(id,rows,zero,format,threshold=null) {
 }
 
 function update() {
-  const s=scenarios[index];
-  const counts=['n0','k0','n1','k1'].map(id=>$(id).valueAsNumber);
-  const analysis=analyze(...counts,s.minimum);
-  for(let i=0;i<2;i++){
-    const [n,k]=counts.slice(2*i,2*i+2);
-    $('rate'+i).textContent=valid(n,k)?pct(k/n):'—';
-    $('n'+i).setAttribute('aria-invalid',String(!valid(n,0)));
-    $('k'+i).setAttribute('aria-invalid',String(!valid(n,k)));
+  const example=scenarios[index];
+  const observed=['n0','k0','n1','k1'].map(id=>$(id).valueAsNumber);
+  const custom=index===3;
+  const {errors,config}=validateExperiment({name:custom?$('custom-name').value:example.name,counts:observed,
+    minimumPoints:custom?$('custom-minimum').valueAsNumber:example.minimum*100,
+    traffic:custom?$('custom-traffic').valueAsNumber:example.traffic,value:custom?$('custom-value').valueAsNumber:example.value});
+  const counts=scaleCounts(observed,Number(scale.value));
+  const s=config;
+  const analysis=s&&counts?analyze(...counts,s.minimum):null;
+  for(const id of ['n0','k0','n1','k1','custom-name','custom-minimum','custom-traffic','custom-value']){
+    $(id).setAttribute('aria-invalid',String(Boolean(errors[id])));
+    $(id+'-error').textContent=errors[id]||'';$(id+'-error').hidden=!errors[id];
   }
+  for(let i=0;i<2;i++)$('rate'+i).textContent=valid(observed[2*i],observed[2*i+1])?pct(observed[2*i+1]/observed[2*i]):'—';
+  if(custom)$('scenario-title').textContent=$('custom-name').value.trim()||'Your experiment';
+  $('assumptions').innerHTML=s?`<div><dt>Value / conversion</dt><dd>${money.format(s.value)}</dd></div><div><dt>Annual traffic</dt><dd>${s.traffic.toLocaleString('en-US')}</dd></div><div><dt>Minimum lift</dt><dd>${points(s.minimum)}</dd></div>`:'';
   $('error').hidden=Boolean(analysis);
-  $('error').textContent='Enter positive whole visitor or recipient counts, with conversions between zero and the corresponding count.';
+  $('error').textContent=counts?'Check the highlighted fields before analyzing.':'Scaled counts exceed the safe number range. Reduce the multiplier or observed counts.';
   $('submit').disabled=!analysis || !form.elements.decision.value;
   $('results').hidden=submitted===null || !analysis;
+  $('multiple').textContent=scale.value+'×';
+  $('sample-context').textContent=Number(scale.value)===1?'Analysis uses your observed counts.':`Hypothetical ${scale.value}× sample: A ${counts?.[1].toLocaleString()} / ${counts?.[0].toLocaleString()}, B ${counts?.[3].toLocaleString()} / ${counts?.[2].toLocaleString()} conversions / visitors. Observed input fields are unchanged.`;
   if($('results').hidden) return;
   const {a,b,lift,relative,lo,hi,p,choice,weak,ranges}=analysis;
   const same=submitted===choice;
@@ -96,10 +103,9 @@ $('scenarios').addEventListener('click',event=>{
 });
 $('reset-scenario').addEventListener('click',()=>reset(index));
 form.addEventListener('input',event=>{
-  if(event.target.type==='number'){
-    baseline=['n0','k0','n1','k1'].map(id=>$(id).valueAsNumber);
-    scale.value=1;
-  }
+  scale.value=1;
+  submitted=null;
+  $('hint').textContent='The analysis unlocks after you make a decision.';
   update();
 });
 form.addEventListener('submit',event=>{
@@ -111,7 +117,6 @@ form.addEventListener('submit',event=>{
   $('result-title').focus();
 });
 scale.addEventListener('input',()=>{
-  ['n0','k0','n1','k1'].forEach((id,i)=>{$(id).value=Math.min(Number.MAX_SAFE_INTEGER,baseline[i]*Number(scale.value));});
   update();
 });
 document.querySelector('.method-link').addEventListener('click',()=>{$('method').open=true;});

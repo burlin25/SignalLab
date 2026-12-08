@@ -10,12 +10,20 @@
 <header><div class="wrap mast"><a class="brand" href="./"><span class="mark" aria-hidden="true">▂▅▇</span> SignalLab</a><span class="mono header-note">A/B TESTING DECISION LAB</span><a class="method-link" href="#method">Method ↗</a></div></header>
 <main class="wrap">
 <div class="intro"><div class="eyebrow"><i></i> THE EXPERIMENT WORKBENCH</div><h1>Would you ship it?</h1><p>Read the experiment, make your call, then see what the data supports.</p></div>
-<nav aria-label="Example experiments" id="scenarios"></nav>
+<nav aria-label="Experiments" id="scenarios"></nav>
 <section class="brief" aria-labelledby="scenario-title">
 <div><div class="eyebrow" id="scenario-number"></div><h2 id="scenario-title"></h2><p id="description"></p></div>
 <dl id="assumptions"></dl>
 </section>
-<form id="experiment">
+<form id="experiment" novalidate>
+<fieldset id="custom-fields" class="custom-fields" hidden><legend>Custom experiment assumptions</legend>
+<div class="custom-grid">
+<label>Experiment name<input id="custom-name" maxlength="120" required aria-describedby="custom-name-error"><span id="custom-name-error" class="field-error" hidden></span></label>
+<label>Minimum worthwhile lift (percentage points)<input id="custom-minimum" type="number" min="0" step="any" required aria-describedby="minimum-help custom-minimum-error"><span id="minimum-help">For example, 0.5 means a rise from 8% to 8.5%.</span><span id="custom-minimum-error" class="field-error" hidden></span></label>
+<label>Annual traffic (visitors)<input id="custom-traffic" type="number" min="0" step="1" required aria-describedby="custom-traffic-error"><span id="custom-traffic-error" class="field-error" hidden></span></label>
+<label>Value per conversion (USD)<input id="custom-value" type="number" min="0" step="any" required aria-describedby="custom-value-error"><span id="custom-value-error" class="field-error" hidden></span></label>
+</div><p>Annual impact is a projection using your traffic and value assumptions, assuming the measured lift persists.</p>
+</fieldset>
 <div class="section-line"><h2><small>01</small> Experiment data</h2><button type="button" class="text-button" id="reset-scenario">↺ Reset scenario</button></div>
 <div class="variants" id="variants"></div>
 <p id="error" role="alert" class="error" hidden></p>
@@ -26,9 +34,10 @@
 <section id="results" hidden aria-labelledby="result-title">
 <div class="section-line"><h2><small>03</small> The evidence</h2><span id="verdict" role="status"></span></div>
 <div class="recommendation" aria-live="polite"><div class="eyebrow">RECOMMENDATION</div><h3 id="result-title" tabindex="-1"></h3><p id="explanation"></p></div>
+<p id="sample-context" role="status"></p>
 <div id="metrics" class="metrics"></div>
 <div class="plots"><section class="panel"><h3>Conversion rates</h3><p>Observed rates and 95% intervals</p><div id="rate-plot"></div></section><section class="panel"><h3>Absolute lift</h3><p>Difference in percentage points. The dashed line marks the minimum worthwhile lift.</p><div id="lift-plot"></div></section></div>
-<section class="panel explore"><div><h3>Explore sample size</h3><p>Scale the entered counts together to see how sample size affects uncertainty. Counts round to whole numbers.</p></div><label>Sample multiplier <output id="multiple">1×</output><input id="scale" type="range" min="1" max="10" value="1"></label></section>
+<section class="panel explore"><div><h3>Explore sample size</h3><p>Explore hypothetical larger samples at the same observed rates. This does not add real observations or change the input fields.</p></div><label>Sample multiplier <output id="multiple">1×</output><input id="scale" type="range" min="1" max="10" value="1"></label></section>
 </section>
 <details id="method"><summary>Method &amp; assumptions</summary>
 <div class="method-body"><p>Each rate is conversions divided by visitors. Absolute lift is B − A. Relative lift divides that difference by A’s rate and is undefined when A’s rate is zero.</p>
